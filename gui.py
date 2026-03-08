@@ -84,39 +84,6 @@ class VoiceAssistantGUI:
             fg='#cccccc'
         ).pack(side=tk.RIGHT, padx=10)
         
-        # Push-to-Talk Button (Large, prominent)
-        ptt_frame = tk.Frame(self.window, bg='#1e1e1e')
-        ptt_frame.pack(pady=15)
-        
-        self.ptt_button = tk.Button(
-            ptt_frame,
-            text="🎤\nHold to Talk",
-            font=('Arial', 16, 'bold'),
-            bg='#00aa00',
-            fg='#ffffff',
-            width=15,
-            height=4,
-            relief=tk.RAISED,
-            borderwidth=5,
-            cursor='hand2'
-        )
-        self.ptt_button.pack()
-        
-        # Bind mouse events for push-to-talk
-        self.ptt_button.bind('<ButtonPress-1>', self._start_ptt_recording)
-        self.ptt_button.bind('<ButtonRelease-1>', self._stop_ptt_recording)
-        
-        self.ptt_recording = False
-        self.ptt_thread = None
-        
-        tk.Label(
-            ptt_frame,
-            text="Click and hold to speak, release to process",
-            font=('Arial', 9),
-            bg='#1e1e1e',
-            fg='#888888'
-        ).pack(pady=5)
-        
         # Control Buttons
         button_frame = tk.Frame(self.window, bg='#1e1e1e')
         button_frame.pack(pady=20)
@@ -274,86 +241,6 @@ class VoiceAssistantGUI:
         
         thread = threading.Thread(target=process_cmd, daemon=True)
         thread.start()
-    
-    def _start_ptt_recording(self, event):
-        """Start push-to-talk recording"""
-        if self.ptt_recording:
-            return
-        
-        self.ptt_recording = True
-        self.ptt_button.config(
-            text="🔴\nRecording...",
-            bg='#ff0000',
-            relief=tk.SUNKEN
-        )
-        self._log("\n🎤 Recording... (release button when done)")
-        
-        # Import here to avoid circular import
-        from modules.speech_to_text import SpeechToText
-        from modules.command_handler import CommandHandler
-        from modules.text_to_speech import TextToSpeech
-        
-        def record_and_process():
-            try:
-                # Initialize components if needed
-                stt = SpeechToText()
-                cmd_handler = CommandHandler()
-                tts = TextToSpeech()
-                
-                # Record audio (will stop when user releases button)
-                audio_data = stt.recorder.record_audio(
-                    duration=None,
-                    silence_detection=False  # Manual control via button
-                )
-                
-                if audio_data is not None and len(audio_data) > 0:
-                    # Save and transcribe
-                    temp_file = config.TEMP_DIR / "ptt_recording.wav"
-                    stt.recorder.save_audio(audio_data, temp_file)
-                    
-                    self._log("🔄 Processing...")
-                    text = stt.transcribe(temp_file)
-                    
-                    if text:
-                        self._log(f"📝 You said: {text}")
-                        
-                        # Process command
-                        response = cmd_handler.process_command(text)
-                        self._log(f"💬 {config.ASSISTANT_NAME}: {response}")
-                        
-                        # Speak response
-                        tts.speak(response)
-                    else:
-                        self._log("⚠ No speech detected")
-                else:
-                    self._log("⚠ Recording too short")
-                    
-            except Exception as e:
-                self._log(f"❌ Error: {e}")
-                logger.error(f"PTT error: {e}")
-        
-        # Start recording in thread
-        self.ptt_thread = threading.Thread(target=record_and_process, daemon=True)
-        self.ptt_thread.start()
-    
-    def _stop_ptt_recording(self, event):
-        """Stop push-to-talk recording"""
-        if not self.ptt_recording:
-            return
-        
-        self.ptt_recording = False
-        self.ptt_button.config(
-            text="🎤\nHold to Talk",
-            bg='#00aa00',
-            relief=tk.RAISED
-        )
-        
-        # Stop the recording
-        from modules.speech_to_text import SpeechToText
-        stt = SpeechToText()
-        stt.recorder.stop_recording()
-        
-        self._log("⏹ Recording stopped, processing...")
     
     def run(self):
         """Run the GUI"""
